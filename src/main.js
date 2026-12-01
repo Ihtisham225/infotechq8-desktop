@@ -77,6 +77,7 @@ function webPreferences() {
     webSecurity: true,
     plugins: true, // Chromium's built-in PDF viewer, for PDF previews
     spellcheck: true,
+    webviewTag: true, // only for Google's editor inside the library page (google-docs.js attachWebview)
     additionalArguments: [`--infotech-version=${app.getVersion()}`],
   };
 }
@@ -204,6 +205,7 @@ function createMainWindow({ hidden = false } = {}) {
 // Keeps a window on infotechq8.com: every other link opens in the normal browser.
 function guard(webContents) {
   contextMenu.attach(webContents);
+  googleDocs.attachWebview(webContents, config.isInternal);
 
   webContents.on('will-navigate', (event, url) => {
     if (config.isInternal(url)) return;

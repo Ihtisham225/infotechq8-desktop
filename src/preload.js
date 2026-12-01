@@ -9,6 +9,8 @@ const versionArg = process.argv.find((arg) => arg.startsWith('--infotech-version
 contextBridge.exposeInMainWorld('infotechDesktop', {
   version: versionArg ? versionArg.split('=')[1] : null,
   platform: process.platform,
+  // The library may show Google's editor inside the page (a <webview> with its own Google sign-in).
+  googleWebview: true,
   // The Word/PDF file opened with InfoTech from the computer, for the library's
   // "Open a file" page. The app only answers that page; anywhere else it's null.
   takeOpenedFile: () => ipcRenderer.invoke('opened-file:take'),

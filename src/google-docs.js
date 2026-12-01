@@ -1,10 +1,12 @@
 // Google Docs, Sheets and Slides inside InfoTech, for editing library documents.
 //
-// The admin shares the document "anyone with the link can edit" while it is
-// being edited, so this window needs no Google sign-in (Google blocks signing in
-// inside apps like this one anyway). It gets its own storage, separate from the
-// InfoTech login, presents itself as plain Chrome (Docs refuses unknown
-// browsers), and may only show Google Docs: any other link opens in the normal browser.
+// The library shows the editor inside the document page, in a <webview> that
+// uses the Google storage below (see attachWebview). The admin shares the
+// document "anyone with the link can edit" while it is being edited, so it works
+// without a Google sign-in; signing in to Google there once gives full access.
+// The storage is separate from the InfoTech login, presents itself as plain
+// Chrome (Docs and Google's sign-in refuse unknown browsers), and may only show
+// Google Docs, Drive and Google's sign-in: any other link opens in the normal browser.
 
 const { app, BrowserWindow, session, shell } = require('electron');
 const contextMenu = require('./context-menu');
@@ -20,10 +22,21 @@ function isEditorUrl(url) {
   return EDITOR.test(url);
 }
 
+// Pages the Google storage may show: the editors, Drive, and Google's sign-in
+// (signing in once gives the editor every feature: rename, File menu, version history).
+const GOOGLE_HOSTS = new Set([
+  'docs.google.com',
+  'drive.google.com',
+  'accounts.google.com',
+  'accounts.youtube.com', // part of Google's sign-in redirects
+  'www.google.com',       // ditto (CheckCookie / continue redirects)
+  'myaccount.google.com',
+]);
+
 function isDocsUrl(url) {
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && u.host === 'docs.google.com';
+    return u.protocol === 'https:' && GOOGLE_HOSTS.has(u.host);
   } catch {
     return false;
   }
@@ -81,7 +94,7 @@ function openEditor(url, onClosed) {
   return win;
 }
 
-/** Keeps the Docs window on docs.google.com; everything else goes to the browser. */
+/** Keeps the Docs window (or webview) on Google's pages; everything else goes to the browser. */
 function guard(webContents) {
   contextMenu.attach(webContents);
 
@@ -93,10 +106,38 @@ function guard(webContents) {
   webContents.on('will-navigate', outside);
   webContents.on('will-redirect', (event, url, _inPlace, isMainFrame) => isMainFrame && outside(event, url));
 
+  // A new tab from Docs (File → Make a copy, a document link) opens in the same view; anything else in the browser.
   webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url)) shell.openExternal(url);
+    if (isEditorUrl(url)) webContents.loadURL(url);
+    else if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
 }
 
-module.exports = { isEditorUrl, openEditor };
+/**
+ * The editor inside an InfoTech page: allows a <webview> only for Google's
+ * editor or sign-in, always in the Google storage, never with a preload or
+ * Node.js, and guards where it can go. Pass the InfoTech window's webContents.
+ */
+function attachWebview(hostContents, isInternal) {
+  hostContents.on('will-attach-webview', (event, prefs, params) => {
+    const src = String(params.src || '');
+    if (!isInternal(hostContents.getURL()) || !(isEditorUrl(src) || src.startsWith('https://accounts.google.com/'))) {
+      event.preventDefault();
+      return;
+    }
+    prepare();
+    delete prefs.preload;
+    prefs.partition = PARTITION;
+    params.partition = PARTITION;
+    prefs.nodeIntegration = false;
+    prefs.nodeIntegrationInSubFrames = false;
+    prefs.contextIsolation = true;
+    prefs.sandbox = true;
+    prefs.webviewTag = false;
+    prefs.spellcheck = true;
+  });
+  hostContents.on('did-attach-webview', (_event, contents) => guard(contents));
+}
+
+module.exports = { isEditorUrl, openEditor, attachWebview };
