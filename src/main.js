@@ -77,7 +77,7 @@ function webPreferences() {
     webSecurity: true,
     plugins: true, // Chromium's built-in PDF viewer, for PDF previews
     spellcheck: true,
-    webviewTag: true, // only for Google's editor inside the library page (google-docs.js attachWebview)
+    webviewTag: true, // only for Google's editor inside the library page (google-docs.js checkWebview)
     additionalArguments: [`--infotech-version=${app.getVersion()}`],
   };
 }
@@ -205,7 +205,6 @@ function createMainWindow({ hidden = false } = {}) {
 // Keeps a window on infotechq8.com: every other link opens in the normal browser.
 function guard(webContents) {
   contextMenu.attach(webContents);
-  googleDocs.attachWebview(webContents, config.isInternal);
 
   webContents.on('will-navigate', (event, url) => {
     if (config.isInternal(url)) return;
@@ -266,7 +265,9 @@ app.on('will-quit', () => {
   notifier.stop();
 });
 
-// Nothing in the app should ever create a webview or open a page outside these rules.
+// No webview anywhere, except Google's editor inside an InfoTech page (google-docs.js
+// checkWebview decides; it refuses everything else). The editor is then kept on Google's pages.
 app.on('web-contents-created', (_e, contents) => {
-  contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.on('will-attach-webview', (event, prefs, params) => googleDocs.checkWebview(contents, config.isInternal, event, prefs, params));
+  contents.on('did-attach-webview', (_event, webview) => googleDocs.guard(webview));
 });

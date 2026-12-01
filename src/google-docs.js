@@ -1,7 +1,7 @@
 // Google Docs, Sheets and Slides inside InfoTech, for editing library documents.
 //
 // The library shows the editor inside the document page, in a <webview> that
-// uses the Google storage below (see attachWebview). The admin shares the
+// uses the Google storage below (see checkWebview). The admin shares the
 // document "anyone with the link can edit" while it is being edited, so it works
 // without a Google sign-in; signing in to Google there once gives full access.
 // The storage is separate from the InfoTech login, presents itself as plain
@@ -115,29 +115,31 @@ function guard(webContents) {
 }
 
 /**
- * The editor inside an InfoTech page: allows a <webview> only for Google's
- * editor or sign-in, always in the Google storage, never with a preload or
- * Node.js, and guards where it can go. Pass the InfoTech window's webContents.
+ * The one gate for every <webview> in the app (main.js calls it for all web
+ * contents): only an InfoTech page may embed one, only for Google's editor or
+ * sign-in, always in the Google storage, never with a preload or Node.js.
+ * Everything else is refused, as before.
  */
-function attachWebview(hostContents, isInternal) {
-  hostContents.on('will-attach-webview', (event, prefs, params) => {
-    const src = String(params.src || '');
-    if (!isInternal(hostContents.getURL()) || !(isEditorUrl(src) || src.startsWith('https://accounts.google.com/'))) {
-      event.preventDefault();
-      return;
-    }
-    prepare();
-    delete prefs.preload;
-    prefs.partition = PARTITION;
-    params.partition = PARTITION;
-    prefs.nodeIntegration = false;
-    prefs.nodeIntegrationInSubFrames = false;
-    prefs.contextIsolation = true;
-    prefs.sandbox = true;
-    prefs.webviewTag = false;
-    prefs.spellcheck = true;
-  });
-  hostContents.on('did-attach-webview', (_event, contents) => guard(contents));
+function checkWebview(hostContents, isInternal, event, prefs, params) {
+  const src = String(params.src || '');
+  let host = '';
+  try { host = hostContents.getURL(); } catch { /* destroyed */ }
+  if (!isInternal(host) || !(isEditorUrl(src) || src.startsWith('https://accounts.google.com/'))) {
+    event.preventDefault();
+    return false;
+  }
+  prepare();
+  delete prefs.preload;
+  delete prefs.preloadURL;
+  prefs.partition = PARTITION;
+  params.partition = PARTITION;
+  prefs.nodeIntegration = false;
+  prefs.nodeIntegrationInSubFrames = false;
+  prefs.contextIsolation = true;
+  prefs.sandbox = true;
+  prefs.webviewTag = false;
+  prefs.spellcheck = true;
+  return true;
 }
 
-module.exports = { isEditorUrl, openEditor, attachWebview };
+module.exports = { isEditorUrl, openEditor, checkWebview, guard };
